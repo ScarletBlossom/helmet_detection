@@ -1,4 +1,4 @@
-path: D:/xiazai/fdm/helmet_detection_yolo11_qt_v2/helmet_detection_yolo11_qt/data/helmet
+path: D:/my_project/helmet_detection/data/helmet
 train: images/train
 val: images/val
 nc: 2
