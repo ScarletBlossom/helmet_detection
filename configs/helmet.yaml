@@ -1,0 +1,7 @@
+path: D:/xiazai/fdm/helmet_detection_yolo11_qt_v2/helmet_detection_yolo11_qt/data/helmet
+train: images/train
+val: images/val
+nc: 2
+names:
+  0: helmet
+  1: no_helmet
