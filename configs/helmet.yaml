@@ -1,0 +1,7 @@
+path: D:/my_project/helmet_detection/data/helmet
+train: images/train
+val: images/val
+nc: 2
+names:
+  0: helmet
+  1: no_helmet
