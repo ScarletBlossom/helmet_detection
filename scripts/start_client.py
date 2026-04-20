@@ -1,5 +1,10 @@
-from client.main import MainWindow
 import sys
+from pathlib import Path
+
+# Add the parent directory to the Python path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from client.main import MainWindow
 from PySide6.QtWidgets import QApplication
 
 

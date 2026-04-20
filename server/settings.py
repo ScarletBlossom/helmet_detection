@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
-DEFAULT_MODEL = os.getenv("HELMET_MODEL_PATH", "yolo11n.pt")
+DEFAULT_MODEL = os.getenv("HELMET_MODEL_PATH", "best2.onnx")
 DEFAULT_DEVICE = os.getenv("HELMET_DEVICE", "cpu")
 DEFAULT_CONF = float(os.getenv("HELMET_CONF", "0.25"))
 DEFAULT_IOU = float(os.getenv("HELMET_IOU", "0.45"))

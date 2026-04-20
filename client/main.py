@@ -90,6 +90,7 @@ class ImageLabel(QLabel):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.session = requests.Session()  # 复用连接以提高性能
         self.current_image_path: str | None = None
         self.capture: cv2.VideoCapture | None = None
         self.current_frame: np.ndarray | None = None
@@ -99,6 +100,10 @@ class MainWindow(QMainWindow):
         self.alarm_active = False
         self.last_stream_source = "0"
         self.last_payload: dict | None = None
+        # FPS 计算相关变量
+        self.fps_counter = 0
+        self.fps_start_time = time.time()
+        self.current_fps = 0.0
         self.setWindowTitle("安全帽检测客户端 - YOLO11 + Qt")
         self.resize(1440, 900)
         self._build_ui()
@@ -129,8 +134,8 @@ class MainWindow(QMainWindow):
         cfg_layout = QGridLayout()
         self.rtsp_edit = QLineEdit("rtsp://username:password@ip:port/stream")
         self.interval_spin = QSpinBox()
-        self.interval_spin.setRange(100, 5000)
-        self.interval_spin.setValue(500)
+        self.interval_spin.setRange(20, 5000)
+        self.interval_spin.setValue(100)
         self.alarm_spin = QSpinBox()
         self.alarm_spin.setRange(1, 100)
         self.alarm_spin.setValue(3)
@@ -147,6 +152,15 @@ class MainWindow(QMainWindow):
         self.status_label = QLabel("状态：空闲")
         self.status_label.setStyleSheet("padding: 8px; background: #f1f3f4; border: 1px solid #dfe1e5;")
         root.addWidget(self.status_label)
+
+        # FPS 显示标签
+        status_fps_layout = QHBoxLayout()
+        self.fps_label = QLabel("FPS: 0.0")
+        self.fps_label.setStyleSheet("padding: 8px; background: #e8f5e8; border: 1px solid #4caf50; color: #2e7d32; font-weight: bold;")
+        status_fps_layout.addWidget(self.status_label)
+        status_fps_layout.addStretch()
+        status_fps_layout.addWidget(self.fps_label)
+        root.addLayout(status_fps_layout)
 
         splitter = QSplitter(Qt.Horizontal)
         self.raw_label = ImageLabel("原图 / 实时画面")
@@ -232,7 +246,7 @@ class MainWindow(QMainWindow):
     def check_health(self) -> None:
         url = self.api_edit.text().rstrip("/") + "/health"
         try:
-            resp = requests.get(url, timeout=10)
+            resp = self.session.get(url, timeout=10)
             resp.raise_for_status()
             data = resp.json()
             self.log("服务健康检查成功:\n" + json.dumps(data, ensure_ascii=False, indent=2))
@@ -250,7 +264,7 @@ class MainWindow(QMainWindow):
             with open(self.current_image_path, "rb") as f:
                 files = {"file": (Path(self.current_image_path).name, f, "application/octet-stream")}
                 data = {"save_result": "true"}
-                resp = requests.post(url, files=files, data=data, timeout=120)
+                resp = self.session.post(url, files=files, data=data, timeout=120)
             resp.raise_for_status()
             payload = resp.json()
             self.update_result(payload, mode="image", source=self.current_image_path)
@@ -279,6 +293,11 @@ class MainWindow(QMainWindow):
         self.last_stream_source = source
         self.violation_streak = 0
         self.alarm_active = False
+        # 重置FPS计数器
+        self.fps_counter = 0
+        self.fps_start_time = time.time()
+        self.current_fps = 0.0
+        self.fps_label.setText("FPS: 0.0")
         self.stream_timer.start(self.interval_spin.value())
         self.set_status(f"状态：实时检测中 ({source})", "running")
         self.log(f"开始实时检测: {source}")
@@ -290,6 +309,8 @@ class MainWindow(QMainWindow):
             self.capture = None
         self.violation_streak = 0
         self.alarm_active = False
+        # 重置FPS显示
+        self.fps_label.setText("FPS: 0.0")
         self.set_status("状态：实时检测已停止", "normal")
 
     def process_stream_frame(self) -> None:
@@ -306,6 +327,18 @@ class MainWindow(QMainWindow):
         try:
             payload = self._post_frame(frame)
             self.update_result(payload, mode="stream", source=self.last_stream_source, from_stream=True)
+            
+            # 计算FPS
+            self.fps_counter += 1
+            current_time = time.time()
+            elapsed_time = current_time - self.fps_start_time
+            if elapsed_time >= 1.0:  # 每秒更新一次FPS
+                self.current_fps = self.fps_counter / elapsed_time
+                self.fps_label.setText(f"FPS: {self.current_fps:.1f}")
+                # 重置计数器
+                self.fps_counter = 0
+                self.fps_start_time = current_time
+                
         except Exception as exc:
             self.log(f"实时检测失败: {exc}")
             self.stop_stream()
@@ -318,7 +351,7 @@ class MainWindow(QMainWindow):
             raise RuntimeError("帧编码失败")
         files = {"file": ("frame.jpg", buf.tobytes(), "image/jpeg")}
         data = {"save_result": "false"}
-        resp = requests.post(url, files=files, data=data, timeout=60)
+        resp = self.session.post(url, files=files, data=data, timeout=60)
         resp.raise_for_status()
         return resp.json()
 
